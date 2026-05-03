@@ -1,0 +1,1094 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>IELTS Writer — Practice Platform</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.24.7/babel.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Segoe UI',-apple-system,BlinkMacSystemFont,sans-serif}
+textarea,input,select{font-family:inherit}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes fadeIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-thumb{background:#C8D4E3;border-radius:3px}
+/* Disable Grammarly & similar extensions during exam */
+grammarly-extension,grammarly-mirror,.grammarly-desktop-integration,
+[data-grammarly-shadow-root],grammarly-button,.grammarly-btn,
+#grammarly-extension-highlight-container,.gr_disable_p{
+  display:none!important;pointer-events:none!important;opacity:0!important;
+}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef,useCallback}=React;
+
+// ─── CONFIG ──────────────────────────────────────────────────────────────────
+const TEACHER_PW   = "Giaovien6869";
+const TASK1_TYPES  = ["Bar Chart","Line Graph","Pie Chart","Table","Mixed Chart","Map","Process"];
+const TYPE_ICON    = {"Bar Chart":"📊","Line Graph":"📈","Pie Chart":"🥧","Table":"📋","Mixed Chart":"📉","Map":"🗺️","Process":"⚙️"};
+
+// ─── STORAGE ─────────────────────────────────────────────────────────────────
+const S={
+  get:k=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):null}catch{return null}},
+  set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}},
+};
+
+// ─── DEFAULT DATA ─────────────────────────────────────────────────────────────
+const DEF_T1=[
+  {id:"t1-001",code:"T1-BAR-001",type:"Bar Chart",hasImage:false,imageKey:null,
+   prompt:"You should spend about 20 minutes on this task.\n\nThe chart below shows the percentage of household income spent on food and beverages in five countries in 2020.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words."},
+  {id:"t1-002",code:"T1-LINE-001",type:"Line Graph",hasImage:false,imageKey:null,
+   prompt:"You should spend about 20 minutes on this task.\n\nThe graph below shows the number of international students enrolled at universities in three countries between 2000 and 2020.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words."},
+  {id:"t1-003",code:"T1-PIE-001",type:"Pie Chart",hasImage:false,imageKey:null,
+   prompt:"You should spend about 20 minutes on this task.\n\nThe pie charts below show the proportion of energy generated from different sources in a country in 1995 and 2020.\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words."},
+];
+const DEF_T2=[
+  {id:"t2-001",code:"T2-ENV-001",
+   prompt:"You should spend about 40 minutes on this task.\n\nWrite about the following topic:\n\nSome people think that in order to prevent illness and disease, governments should make efforts to reduce pollution and improve the environment. Others, however, think that there are better ways to improve public health.\n\nDiscuss both these views and give your own opinion.\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+  {id:"t2-002",code:"T2-HEALTH-001",
+   prompt:"You should spend about 40 minutes on this task.\n\nWrite about the following topic:\n\nIn many countries, the number of young people who engage in regular physical exercise is decreasing. What are the causes of this problem? What measures could be taken to reverse this trend?\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+  {id:"t2-003",code:"T2-TECH-001",
+   prompt:"You should spend about 40 minutes on this task.\n\nWrite about the following topic:\n\nMany people believe that social networking sites such as Facebook have a huge negative impact on both individuals and society. Others, however, think that these sites are beneficial.\n\nDiscuss both these views and give your own opinion.\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."},
+];
+
+// ─── UTILS ───────────────────────────────────────────────────────────────────
+const cw  = t=>t.trim()===''?0:t.trim().split(/\s+/).length;
+const fmt = s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+const uid = ()=>Math.random().toString(36).slice(2,8).toUpperCase();
+const now = ()=>new Date().toLocaleDateString('vi-VN');
+
+// ─── COLORS ──────────────────────────────────────────────────────────────────
+const C={
+  navy:'#002B5C',blue:'#1E4DB7',blueL:'#EBF2FF',gold:'#FFB81C',
+  bg:'#EAECF5',card:'#fff',border:'#E5E8F0',
+  txt:'#1A2B40',muted:'#6B7280',light:'#B0BAC9',
+  green:'#1A7F4B',greenBg:'#E8F5EE',
+  orange:'#B85C00',orangeBg:'#FFF4E5',
+  red:'#C0392B',redBg:'#FDECEA',
+  purp:'#5B3DB5',purpBg:'#F0EDFF',
+};
+
+// ─── DEMO CHARTS ─────────────────────────────────────────────────────────────
+function DefaultChart({type}){
+  if(type==='Bar Chart'){
+    const d=[{l:'Jordan',v:36},{l:'Morocco',v:32},{l:'Turkey',v:24},{l:'China',v:22},{l:'Canada',v:12}];
+    const H=150,PL=34,maxV=40,bw=44,gap=16;
+    return <svg viewBox={`0 0 360 ${H+36}`} style={{width:'100%'}}>
+      {[0,20,40].map(v=>{const y=H-(v/maxV)*H;return <g key={v}><line x1={PL} y1={y} x2={355} y2={y} stroke="#E5E7EB" strokeWidth={0.5}/><text x={PL-4} y={y+4} fontSize={9} textAnchor="end" fill={C.light}>{v}%</text></g>;})}
+      {d.map((b,i)=>{const x=PL+8+i*(bw+gap),bh=(b.v/maxV)*H;return <g key={i}><rect x={x} y={H-bh} width={bw} height={bh} fill={C.blue} rx={2}/><text x={x+bw/2} y={H-bh-4} fontSize={9} textAnchor="middle" fill={C.txt} fontWeight="700">{b.v}%</text><text x={x+bw/2} y={H+14} fontSize={8} textAnchor="middle" fill={C.muted}>{b.l}</text></g>;})}
+      <line x1={PL} y1={0} x2={PL} y2={H} stroke="#9CA3AF" strokeWidth={1}/><line x1={PL} y1={H} x2={355} y2={H} stroke="#9CA3AF" strokeWidth={1}/>
+    </svg>;
+  }
+  if(type==='Line Graph'){
+    const S2=[{l:'Aus',c:C.blue,p:[120,175,260,310]},{l:'UK',c:C.gold,p:[200,250,280,290]},{l:'USA',c:C.green,p:[450,530,610,640]}];
+    const Y=['2000','2008','2016','2020'],W=360,H=140,PL=38,mx=700;
+    const xs=Y.map((_,i)=>PL+i*((W-PL-10)/(Y.length-1))),ys=v=>H-(v/mx)*H;
+    return <svg viewBox={`0 0 ${W} ${H+40}`} style={{width:'100%'}}>
+      {[0,300,600].map(v=>{const y=ys(v);return <g key={v}><line x1={PL} y1={y} x2={W-10} y2={y} stroke="#E5E7EB" strokeWidth={0.5}/><text x={PL-4} y={y+4} fontSize={8} textAnchor="end" fill={C.light}>{v}k</text></g>;})}
+      {S2.map(s=><g key={s.l}><polyline points={s.p.map((v,i)=>`${xs[i]},${ys(v)}`).join(' ')} fill="none" stroke={s.c} strokeWidth={2} strokeLinejoin="round"/>{s.p.map((v,i)=><circle key={i} cx={xs[i]} cy={ys(v)} r={3} fill={s.c}/>)}</g>)}
+      {Y.map((y,i)=><text key={i} x={xs[i]} y={H+13} fontSize={8} textAnchor="middle" fill={C.muted}>{y}</text>)}
+      {S2.map((s,i)=><g key={i}><rect x={PL+i*74} y={H+24} width={9} height={3} fill={s.c} rx={1}/><text x={PL+i*74+13} y={H+28} fontSize={8} fill={C.muted}>{s.l}</text></g>)}
+      <line x1={PL} y1={0} x2={PL} y2={H} stroke="#9CA3AF" strokeWidth={1}/><line x1={PL} y1={H} x2={W-10} y2={H} stroke="#9CA3AF" strokeWidth={1}/>
+    </svg>;
+  }
+  if(type==='Pie Chart'){
+    const d=[{v:45,c:'#4E6480'},{v:30,c:C.blue},{v:15,c:C.gold},{v:10,c:C.green}],labels=['Coal','Gas','Oil','Renew.'];
+    const pie=(data,cx,cy,r)=>{let a=-Math.PI/2;return data.map((d,i)=>{const ag=(d.v/100)*2*Math.PI,x1=cx+r*Math.cos(a),y1=cy+r*Math.sin(a),x2=cx+r*Math.cos(a+ag),y2=cy+r*Math.sin(a+ag),path=`M${cx},${cy} L${x1},${y1} A${r},${r} 0 ${ag>Math.PI?1:0},1 ${x2},${y2} Z`;a+=ag;return <path key={i} d={path} fill={d.c} opacity={0.87}/>;});};
+    return <svg viewBox="0 0 360 170" style={{width:'100%'}}>
+      <text x={88} y={13} fontSize={10} textAnchor="middle" fill={C.muted} fontWeight="600">1995</text>
+      <text x={260} y={13} fontSize={10} textAnchor="middle" fill={C.muted} fontWeight="600">2020</text>
+      {pie(d,88,90,62)}{pie([{v:20,c:'#4E6480'},{v:25,c:C.blue},{v:10,c:C.gold},{v:45,c:C.green}],260,90,62)}
+      {labels.map((l,i)=><g key={l}><rect x={10} y={144+i*13} width={9} height={8} fill={d[i].c} rx={1}/><text x={22} y={152+i*13} fontSize={8} fill={C.muted}>{l}</text></g>)}
+    </svg>;
+  }
+  return <div style={{padding:'28px 0',textAlign:'center',color:C.muted}}>
+    <div style={{fontSize:36,marginBottom:8}}>{TYPE_ICON[type]||'📊'}</div>
+    <div style={{fontSize:13,fontWeight:600}}>{type}</div>
+    <div style={{fontSize:11,marginTop:4,color:C.light}}>Xem đề bài để biết chi tiết</div>
+  </div>;
+}
+
+// ─── SHARED UI ────────────────────────────────────────────────────────────────
+const Header=({title,sub,onBack,right})=>(
+  <div style={{background:C.navy,padding:'12px 20px',display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
+    <div style={{display:'flex',alignItems:'center',gap:10}}>
+      {onBack&&<button onClick={onBack} style={{background:'none',border:'none',color:'rgba(255,255,255,0.6)',cursor:'pointer',fontSize:20,lineHeight:1,padding:'0 4px'}}>←</button>}
+      <div style={{width:30,height:30,background:C.gold,borderRadius:5,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:900,fontSize:11,color:C.navy}}>IW</div>
+      <div><div style={{color:'#fff',fontWeight:700,fontSize:14}}>{title}</div>{sub&&<div style={{color:'rgba(255,255,255,0.45)',fontSize:10}}>{sub}</div>}</div>
+    </div>
+    {right}
+  </div>
+);
+const Card=({children,style={}})=><div style={{background:C.card,borderRadius:12,border:`1px solid ${C.border}`,padding:'20px 22px',...style}}>{children}</div>;
+const Btn=({onClick,children,v='primary',disabled,style={}})=>{
+  const vs={primary:{background:C.navy,color:'#fff',border:'none'},outline:{background:'none',color:C.muted,border:`1px solid ${C.border}`},gold:{background:C.gold,color:C.navy,border:'none'},green:{background:C.green,color:'#fff',border:'none'},purp:{background:C.purp,color:'#fff',border:'none'}};
+  return <button onClick={onClick} disabled={disabled} style={{borderRadius:7,padding:'10px 18px',fontSize:13,fontWeight:600,cursor:disabled?'not-allowed':'pointer',opacity:disabled?0.55:1,...vs[v],...style}}>{children}</button>;
+};
+const Badge=({status})=>{
+  const m={pending:{l:'Chờ chấm',bg:C.orangeBg,c:C.orange,bc:'#F5C890'},graded:{l:'Đã chấm',bg:C.greenBg,c:C.green,bc:'#9FDBB8'}};
+  const s=m[status]||m.pending;
+  return <span style={{background:s.bg,color:s.c,border:`1px solid ${s.bc}`,borderRadius:4,fontSize:11,fontWeight:600,padding:'2px 8px'}}>{s.l}</span>;
+};
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDENT LOGIN
+// ═══════════════════════════════════════════════════════════════════════════
+function StudentLogin({onDone,onTeacher}){
+  const [name,setName]=useState('');
+  const [email,setEmail]=useState('');
+  const [err,setErr]=useState('');
+  const [showLookup,setShowLookup]=useState(false);
+  const [q,setQ]=useState('');
+  const [found,setFound]=useState(null);
+
+  const isEmail=v=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim());
+  const submit=()=>{
+    if(!name.trim()||name.trim().length<2){setErr('Vui lòng nhập họ tên đầy đủ.');return;}
+    if(!isEmail(email)){setErr('Địa chỉ email không hợp lệ.');return;}
+    onDone({name:name.trim(),email:email.trim().toLowerCase()});
+  };
+  const lookup=()=>{
+    if(!q.trim())return;
+    const subs=S.get('ielts:subs')||[];
+    const f=subs.filter(s=>s.email===q.trim().toLowerCase()||s.subId===q.trim().toUpperCase());
+    setFound(f.length?f:'none');
+  };
+  const iSt={width:'100%',padding:'13px 16px',borderRadius:12,border:'1.5px solid #E5E8F0',fontSize:14,outline:'none',color:'#1A1D2E',background:'#FAFBFE',boxSizing:'border-box'};
+
+  return <div style={{minHeight:'100vh',background:C.bg,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+    <div style={{background:'#fff',borderRadius:24,padding:'40px 36px 32px',width:'100%',maxWidth:400,position:'relative',boxShadow:'0 8px 48px rgba(20,40,100,0.10)',animation:'fadeIn 0.3s ease'}}>
+      <button onClick={onTeacher} title="Giáo viên" style={{position:'absolute',top:16,right:16,width:40,height:40,borderRadius:'50%',background:'#F0F2F8',border:'none',cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center'}}
+        onMouseEnter={e=>e.currentTarget.style.background='#DDE2F0'}
+        onMouseLeave={e=>e.currentTarget.style.background='#F0F2F8'}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="10" rx="2" stroke="#6B7EB5" strokeWidth="2.2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="#6B7EB5" strokeWidth="2.2" strokeLinecap="round"/></svg>
+      </button>
+      <div style={{textAlign:'center',marginBottom:28}}>
+        <div style={{display:'inline-flex',width:76,height:76,background:C.blue,borderRadius:20,alignItems:'center',justifyContent:'center',marginBottom:18,boxShadow:'0 4px 16px rgba(30,77,183,0.25)'}}>
+          <span style={{color:'#fff',fontSize:19,fontWeight:900,letterSpacing:0.5}}>IELTS</span>
+        </div>
+        <div style={{fontSize:22,fontWeight:800,color:'#1A1D2E',marginBottom:5}}>Writing Examination</div>
+        <div style={{fontSize:13,color:'#8B95A5',letterSpacing:0.3}}>Computer-Delivered Testing System</div>
+      </div>
+      <div style={{marginBottom:14}}>
+        <label style={{fontSize:11,fontWeight:700,color:'#8B95A5',letterSpacing:1.3,textTransform:'uppercase',display:'block',marginBottom:8}}>Candidate Full Name</label>
+        <input value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. NGUYEN VAN AN" onKeyDown={e=>e.key==='Enter'&&submit()} style={iSt}/>
+      </div>
+      <div style={{marginBottom:20}}>
+        <label style={{fontSize:11,fontWeight:700,color:'#8B95A5',letterSpacing:1.3,textTransform:'uppercase',display:'block',marginBottom:8}}>Email Address</label>
+        <input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="candidate@exam.com" onKeyDown={e=>e.key==='Enter'&&submit()} style={iSt}/>
+      </div>
+      {err&&<div style={{fontSize:12,color:C.red,background:C.redBg,padding:'9px 13px',borderRadius:10,marginBottom:14}}>{err}</div>}
+      <button onClick={submit} style={{width:'100%',background:C.blue,color:'#fff',border:'none',borderRadius:12,padding:'15px 0',fontSize:15,fontWeight:700,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',gap:8}}
+        onMouseEnter={e=>e.currentTarget.style.background='#1840A0'}
+        onMouseLeave={e=>e.currentTarget.style.background=C.blue}>
+        Continue <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M5 12h14M12 5l7 7-7 7" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/></svg>
+      </button>
+      <div style={{marginTop:20,textAlign:'center'}}>
+        <div style={{fontSize:10,color:'#B0BAC9',letterSpacing:1.8,textTransform:'uppercase',marginBottom:12}}>Official Simulation Mode</div>
+        <button onClick={()=>{setShowLookup(!showLookup);setFound(null);setQ('');}} style={{fontSize:12,color:'#8B95A5',background:'none',border:'none',cursor:'pointer',textDecoration:'underline',fontFamily:'inherit'}}>
+          {showLookup?'Đóng':'🔍 Tra kết quả bài đã nộp'}
+        </button>
+      </div>
+      {showLookup&&<div style={{marginTop:14,padding:16,background:'#F6F8FE',borderRadius:14,border:'1px solid #E5E8F0'}}>
+        <div style={{fontSize:11,fontWeight:700,color:'#8B95A5',letterSpacing:1,textTransform:'uppercase',marginBottom:10}}>Tra kết quả</div>
+        <div style={{display:'flex',gap:8}}>
+          <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Email hoặc mã bài..." onKeyDown={e=>e.key==='Enter'&&lookup()}
+            style={{flex:1,padding:'10px 12px',borderRadius:9,border:'1.5px solid #E5E8F0',fontSize:13,outline:'none',background:'#fff',color:'#1A1D2E'}}/>
+          <button onClick={lookup} style={{background:C.blue,color:'#fff',border:'none',borderRadius:9,padding:'10px 14px',fontWeight:700,fontSize:12,cursor:'pointer'}}>Tìm</button>
+        </div>
+        {found==='none'&&<div style={{marginTop:9,fontSize:12,color:C.red}}>Không tìm thấy bài nộp.</div>}
+        {Array.isArray(found)&&found.map(s=><div key={s.subId} style={{marginTop:10,background:'#fff',borderRadius:10,padding:'12px 14px',border:'1px solid #E5E8F0'}}>
+          <div style={{fontWeight:700,fontSize:13,color:'#1A1D2E'}}>{s.name}</div>
+          <div style={{fontSize:11,color:'#8B95A5',margin:'2px 0 6px'}}>Mã: {s.subId} · {s.date}</div>
+          {s.status==='graded'
+            ?<div><span style={{color:C.blue,fontWeight:800,fontSize:15}}>Task 1: Band {s.t1Score||'—'}</span><span style={{color:C.blue,fontWeight:800,fontSize:15,marginLeft:14}}>Task 2: Band {s.t2Score||'—'}</span>{s.feedback&&<div style={{fontSize:12,color:C.muted,marginTop:6,fontStyle:'italic',borderLeft:'3px solid #E5E8F0',paddingLeft:8}}>"{s.feedback}"</div>}</div>
+            :<div style={{fontSize:12,color:C.orange}}>⏳ Đang chờ giáo viên chấm...</div>}
+        </div>)}
+      </div>}
+    </div>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDENT WELCOME
+// ═══════════════════════════════════════════════════════════════════════════
+function StudentWelcome({student,t1,t2,onStart}){
+  return <div style={{minHeight:'100vh',background:C.bg,display:'flex',flexDirection:'column'}}>
+    <Header title="IELTS WRITER" sub="Academic Writing Test"/>
+    <div style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+      <Card style={{width:'100%',maxWidth:480}}>
+        <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:22}}>
+          <div style={{width:4,height:26,background:C.gold,borderRadius:2}}/>
+          <div><div style={{fontSize:17,fontWeight:700,color:C.txt}}>Xin chào, {student.name}!</div>
+            <div style={{fontSize:12,color:C.muted,marginTop:2}}>Đề thi hôm nay được chọn ngẫu nhiên</div></div>
+        </div>
+        {[['Loại bài','IELTS Academic Writing'],['Thời gian','60 phút'],
+          ['Task 1',`${TYPE_ICON[t1.type]||'📊'} ${t1.code} · ${t1.type} · Tối thiểu 150 từ`],
+          ['Task 2',`📝 ${t2.code} · Essay · Tối thiểu 250 từ`],
+          ['Kết quả',`Tra bằng email: ${student.email}`],
+        ].map(([k,v])=>(
+          <div key={k} style={{display:'flex',padding:'11px 0',borderBottom:`1px solid ${C.border}`}}>
+            <span style={{width:110,color:C.muted,fontSize:12,flexShrink:0,paddingTop:1}}>{k}</span>
+            <span style={{fontSize:13,color:C.txt}}>{v}</span>
+          </div>
+        ))}
+        <div style={{background:'#FFF9E5',border:'1px solid #F0D070',borderRadius:8,padding:'11px 14px',margin:'18px 0 20px',fontSize:12,color:'#7A5C00',lineHeight:1.7}}>
+          ⏱ Đồng hồ đếm ngược ngay khi nhấn Bắt đầu. Bài sẽ tự nộp khi hết giờ.
+        </div>
+        <Btn onClick={onStart} style={{width:'100%',padding:'14px 0',fontSize:15}}>Bắt đầu thi →</Btn>
+      </Card>
+    </div>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDENT EXAM
+// ═══════════════════════════════════════════════════════════════════════════
+function StudentExam({student,t1,t2,t1Image,onSubmit}){
+  const [task,setTask]=useState(1);
+  const [a1,setA1]=useState('');
+  const [a2,setA2]=useState('');
+  const [timeLeft,setTimeLeft]=useState(3600);
+  const [confirm,setConfirm]=useState(false);
+
+  const a1Ref=useRef('');
+  const a2Ref=useRef('');
+  useEffect(()=>{a1Ref.current=a1;},[a1]);
+  useEffect(()=>{a2Ref.current=a2;},[a2]);
+
+  // Auto-submit when time runs out
+  useEffect(()=>{
+    const id=setInterval(()=>{
+      setTimeLeft(t=>{
+        if(t<=1){clearInterval(id);onSubmit(a1Ref.current,a2Ref.current);return 0;}
+        return t-1;
+      });
+    },1000);
+    return()=>clearInterval(id);
+  },[]);
+
+  const w1=cw(a1),w2=cw(a2);
+  const warn=timeLeft<=600,danger=timeLeft<=180;
+  const timerColor=danger?C.red:warn?C.orange:C.green;
+
+  return <div style={{height:'100vh',display:'flex',flexDirection:'column',background:'#F5F7FB'}}>
+
+    {/* TOP BAR */}
+    <div style={{background:C.navy,height:52,padding:'0 20px',display:'flex',alignItems:'center',justifyContent:'space-between',flexShrink:0}}>
+      <div style={{display:'flex',alignItems:'center',gap:10}}>
+        <div style={{width:28,height:28,background:C.gold,borderRadius:5,display:'flex',alignItems:'center',justifyContent:'center',fontWeight:900,fontSize:11,color:C.navy}}>IW</div>
+        <span style={{color:'#fff',fontWeight:700,fontSize:14}}>IELTS Writing</span>
+        <span style={{color:'rgba(255,255,255,0.35)',fontSize:12}}>· {student.name}</span>
+      </div>
+      <div style={{display:'flex',alignItems:'center',gap:20}}>
+        <div style={{textAlign:'center'}}>
+          <div style={{fontSize:9,color:'rgba(255,255,255,0.45)',letterSpacing:1.2,textTransform:'uppercase'}}>Thời gian còn lại</div>
+          <div style={{fontSize:22,fontWeight:800,color:timerColor,fontVariantNumeric:'tabular-nums',letterSpacing:1}}>{fmt(timeLeft)}</div>
+        </div>
+        <button onClick={()=>setConfirm(true)}
+          style={{background:C.gold,color:C.navy,border:'none',borderRadius:7,padding:'8px 18px',fontWeight:700,fontSize:13,cursor:'pointer'}}>
+          Nộp bài
+        </button>
+      </div>
+    </div>
+
+    {/* TASK TABS */}
+    <div style={{background:'#fff',borderBottom:`1px solid ${C.border}`,display:'flex',padding:'0 20px',flexShrink:0}}>
+      {[1,2].map(t=>(
+        <button key={t} onClick={()=>setTask(t)}
+          style={{padding:'11px 22px',fontWeight:task===t?700:500,color:task===t?C.blue:C.muted,
+            borderBottom:task===t?`3px solid ${C.blue}`:'3px solid transparent',
+            background:'none',border:'none',cursor:'pointer',fontSize:13,marginBottom:-1}}>
+          Task {t}
+          {t===1&&w1>0&&<span style={{marginLeft:7,fontSize:10,background:w1>=150?C.greenBg:C.orangeBg,color:w1>=150?C.green:C.orange,borderRadius:10,padding:'1px 7px',fontWeight:700}}>{w1} từ</span>}
+          {t===2&&w2>0&&<span style={{marginLeft:7,fontSize:10,background:w2>=250?C.greenBg:C.orangeBg,color:w2>=250?C.green:C.orange,borderRadius:10,padding:'1px 7px',fontWeight:700}}>{w2} từ</span>}
+        </button>
+      ))}
+    </div>
+
+    {/* SPLIT PANE */}
+    <div style={{display:'flex',flex:1,overflow:'hidden'}}>
+      {/* Left - Question */}
+      <div style={{width:'44%',borderRight:`1px solid ${C.border}`,overflowY:'auto',background:'#fff'}}>
+        <div style={{padding:'20px 22px'}}>
+          <div style={{background:C.blueL,borderLeft:`3px solid ${C.blue}`,borderRadius:'0 6px 6px 0',padding:'9px 14px',marginBottom:16,fontSize:11,color:C.blue,fontWeight:700}}>
+            Task {task} — {task===1?`${t1.type} · ${t1.code}`:`Essay · ${t2.code}`}
+          </div>
+          <div style={{fontSize:13.5,color:C.txt,lineHeight:1.85,whiteSpace:'pre-line',marginBottom:task===1?20:0}}>
+            {task===1?t1.prompt:t2.prompt}
+          </div>
+          {task===1&&(
+            <div style={{background:'#F4F7FB',borderRadius:10,padding:16,border:`1px solid ${C.border}`}}>
+              <div style={{fontSize:10,color:C.muted,marginBottom:10,fontWeight:700,letterSpacing:0.8,textTransform:'uppercase'}}>Biểu đồ / Hình ảnh</div>
+              {t1Image?<img src={t1Image} alt="chart" style={{width:'100%',borderRadius:6,objectFit:'contain',maxHeight:300}}/>:<DefaultChart type={t1.type}/>}
+            </div>
+          )}
+        </div>
+      </div>
+      {/* Right - Answer */}
+      <div style={{flex:1,display:'flex',flexDirection:'column'}}>
+        <div style={{padding:'8px 18px',background:'#fff',borderBottom:`1px solid ${C.border}`,display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}}>
+          <span style={{fontSize:12,color:C.muted}}>Bài làm Task {task}</span>
+          <span style={{fontSize:12,fontWeight:600,color:task===1?(w1>=150?C.green:C.orange):(w2>=250?C.green:C.orange)}}>
+            {task===1?w1:w2} từ
+            {task===1&&(w1<150?` · cần thêm ${150-w1}`:' ✓')}
+            {task===2&&(w2<250?` · cần thêm ${250-w2}`:' ✓')}
+          </span>
+        </div>
+        <textarea
+          value={task===1?a1:a2}
+          onChange={e=>task===1?setA1(e.target.value):setA2(e.target.value)}
+          placeholder={task===1?'Viết bài Task 1 tại đây...':'Viết bài Task 2 tại đây...'}
+          data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
+          spellCheck={false} autoCorrect="off" autoCapitalize="off"
+          style={{flex:1,border:'none',outline:'none',padding:'18px 20px',fontSize:14.5,lineHeight:1.9,
+            color:C.txt,resize:'none',background:'#FAFBFD',fontFamily:'inherit'}}
+        />
+        <div style={{padding:'9px 18px',background:'#fff',borderTop:`1px solid ${C.border}`,display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}}>
+          <div style={{display:'flex',gap:8}}>
+            {task===2&&<Btn onClick={()=>setTask(1)} v="outline" style={{padding:'5px 14px',fontSize:12}}>← Task 1</Btn>}
+            {task===1&&<Btn onClick={()=>setTask(2)} style={{padding:'5px 14px',fontSize:12}}>Task 2 →</Btn>}
+          </div>
+          <span style={{fontSize:11,color:C.light}}>T1: {w1} · T2: {w2} từ</span>
+        </div>
+      </div>
+    </div>
+
+    {/* CONFIRM DIALOG */}
+    {confirm&&(
+      <div style={{position:'fixed',inset:0,background:'rgba(10,20,40,0.5)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9999}}>
+        <Card style={{maxWidth:380,width:'90%',boxShadow:'0 16px 48px rgba(0,0,0,0.2)'}}>
+          <div style={{fontSize:17,fontWeight:700,color:C.txt,marginBottom:12}}>Xác nhận nộp bài</div>
+          <div style={{background:C.bg,borderRadius:9,padding:'14px 16px',marginBottom:14,fontSize:13,lineHeight:2}}>
+            <div>Task 1: <b style={{color:w1>=150?C.green:C.orange}}>{w1} từ</b>{w1<150&&<span style={{color:C.orange,fontSize:12}}> — chưa đủ 150</span>}</div>
+            <div>Task 2: <b style={{color:w2>=250?C.green:C.orange}}>{w2} từ</b>{w2<250&&<span style={{color:C.orange,fontSize:12}}> — chưa đủ 250</span>}</div>
+            <div style={{color:C.muted,fontSize:12}}>Thời gian còn lại: <b style={{color:timerColor}}>{fmt(timeLeft)}</b></div>
+          </div>
+          <div style={{fontSize:12,color:C.muted,marginBottom:16}}>Sau khi nộp bài không thể chỉnh sửa.</div>
+          <div style={{display:'flex',gap:10}}>
+            <Btn onClick={()=>setConfirm(false)} v="outline" style={{flex:1,padding:'11px 0'}}>Tiếp tục làm</Btn>
+            <Btn onClick={()=>onSubmit(a1,a2)} style={{flex:1,padding:'11px 0'}}>Nộp bài</Btn>
+          </div>
+        </Card>
+      </div>
+    )}
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// STUDENT SUBMITTED
+// ═══════════════════════════════════════════════════════════════════════════
+function StudentSubmitted({sub,onBack}){
+  return <div style={{minHeight:'100vh',background:C.bg,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+    <Card style={{maxWidth:410,width:'100%',textAlign:'center'}}>
+      <div style={{width:58,height:58,background:C.greenBg,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',margin:'0 auto 14px',fontSize:24,color:C.green}}>✓</div>
+      <div style={{fontSize:18,fontWeight:700,color:C.txt,marginBottom:6}}>Nộp bài thành công!</div>
+      <div style={{fontSize:13,color:C.muted,lineHeight:1.6,marginBottom:18}}>Bài đã gửi đến giáo viên. Kết quả sẽ sớm có.</div>
+      <div style={{background:'#FFF9E5',border:'1px solid #F0D070',borderRadius:10,padding:'14px 16px',marginBottom:16}}>
+        <div style={{fontSize:11,color:'#7A5C00',marginBottom:4,fontWeight:600}}>MÃ NỘP BÀI — LƯU LẠI ĐỂ TRA KẾT QUẢ</div>
+        <div style={{fontSize:28,fontWeight:800,color:C.navy,letterSpacing:3}}>{sub.subId}</div>
+        <div style={{fontSize:11,color:C.muted,marginTop:4}}>hoặc tra bằng email <b>{sub.email}</b></div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1px 1fr',background:C.bg,borderRadius:8,marginBottom:18}}>
+        <div style={{padding:'12px 0',textAlign:'center'}}><div style={{fontSize:22,fontWeight:800,color:C.navy}}>{sub.t1Words}</div><div style={{fontSize:10,color:C.muted}}>Task 1 từ</div></div>
+        <div style={{background:C.border}}/>
+        <div style={{padding:'12px 0',textAlign:'center'}}><div style={{fontSize:22,fontWeight:800,color:C.navy}}>{sub.t2Words}</div><div style={{fontSize:10,color:C.muted}}>Task 2 từ</div></div>
+      </div>
+      <Btn onClick={onBack} style={{width:'100%',padding:'12px 0'}}>Về trang chủ</Btn>
+    </Card>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEACHER LOGIN
+// ═══════════════════════════════════════════════════════════════════════════
+function TeacherLogin({onDone,onBack}){
+  const [pw,setPw]=useState('');const [err,setErr]=useState('');const [show,setShow]=useState(false);
+  const check=()=>{if(pw===TEACHER_PW)onDone();else{setErr('Mật khẩu không đúng.');setPw('');}};
+  return <div style={{minHeight:'100vh',background:C.bg,display:'flex',flexDirection:'column'}}>
+    <Header title="IELTS WRITER" sub="Giáo viên · Đăng nhập"/>
+    <div style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',padding:20}}>
+      <Card style={{width:'100%',maxWidth:340}}>
+        <div style={{textAlign:'center',marginBottom:22}}><div style={{fontSize:32,marginBottom:8}}>🔐</div><div style={{fontSize:16,fontWeight:700,color:C.txt}}>Đăng nhập Giáo viên</div></div>
+        <div style={{marginBottom:14}}>
+          <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>Mật khẩu</label>
+          <div style={{position:'relative'}}>
+            <input type={show?'text':'password'} value={pw} onChange={e=>setPw(e.target.value)} placeholder="Nhập mật khẩu..." onKeyDown={e=>e.key==='Enter'&&check()}
+              style={{width:'100%',padding:'10px 40px 10px 12px',border:`1px solid ${C.border}`,borderRadius:7,fontSize:13,outline:'none',color:C.txt,boxSizing:'border-box'}}/>
+            <button onClick={()=>setShow(s=>!s)} style={{position:'absolute',right:10,top:'50%',transform:'translateY(-50%)',background:'none',border:'none',cursor:'pointer',fontSize:14,color:C.muted}}>{show?'🙈':'👁'}</button>
+          </div>
+        </div>
+        {err&&<div style={{fontSize:12,color:C.red,background:C.redBg,padding:'8px 12px',borderRadius:7,marginBottom:12}}>{err}</div>}
+        <Btn onClick={check} style={{width:'100%',padding:'12px 0',marginBottom:10}}>Đăng nhập</Btn>
+        <Btn onClick={onBack} v="outline" style={{width:'100%',padding:'10px 0'}}>← Quay lại</Btn>
+      </Card>
+    </div>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEACHER DASHBOARD
+// ═══════════════════════════════════════════════════════════════════════════
+function TeacherDashboard({subs,t1s,t2s,onNav,onBack}){
+  const pending=subs.filter(s=>s.status==='pending').length;
+  const graded=subs.filter(s=>s.status==='graded').length;
+  const gs=subs.filter(s=>s.t2Score);
+  const avg=gs.length?gs.reduce((a,b)=>a+(b.t2Score||0),0)/gs.length:0;
+  return <div style={{minHeight:'100vh',background:C.bg}}>
+    <Header title="IELTS WRITER — Giáo viên" sub="Dashboard"
+      right={<button onClick={onBack} style={{background:'none',border:'1px solid rgba(255,255,255,0.3)',borderRadius:5,padding:'5px 12px',color:'rgba(255,255,255,0.7)',fontSize:12,cursor:'pointer'}}>Đăng xuất</button>}/>
+    <div style={{maxWidth:860,margin:'0 auto',padding:'22px 18px'}}>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12,marginBottom:22}}>
+        {[['Tổng bài nộp',subs.length,C.blue,'📄'],['Chờ chấm',pending,C.orange,'⏳'],['Đã chấm',graded,C.green,'✓'],['Điểm TB T2',graded?avg.toFixed(1):'—',C.purp,'★']].map(([l,v,c,i])=>(
+          <div key={l} style={{background:'#fff',borderRadius:10,padding:'13px 15px',border:`1px solid ${C.border}`}}>
+            <div style={{fontSize:18}}>{i}</div><div style={{fontSize:24,fontWeight:800,color:c,margin:'3px 0 2px'}}>{v}</div><div style={{fontSize:11,color:C.muted}}>{l}</div>
+          </div>
+        ))}
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:22}}>
+        {[{nav:'submissions',icon:'📋',bg:C.blueL,title:'Bài nộp học sinh',sub:`${pending} chờ chấm · ${subs.length} tổng`},{nav:'upload',icon:'➕',bg:C.purpBg,title:'Ngân hàng đề',sub:`T1: ${t1s.length} đề · T2: ${t2s.length} đề`}].map(item=>(
+          <button key={item.nav} onClick={()=>onNav(item.nav)} style={{background:'#fff',border:`1px solid ${C.border}`,borderRadius:10,padding:'17px 19px',cursor:'pointer',textAlign:'left',display:'flex',alignItems:'center',gap:12}}
+            onMouseEnter={e=>e.currentTarget.style.background=C.bg} onMouseLeave={e=>e.currentTarget.style.background='#fff'}>
+            <div style={{width:42,height:42,background:item.bg,borderRadius:8,display:'flex',alignItems:'center',justifyContent:'center',fontSize:18,flexShrink:0}}>{item.icon}</div>
+            <div><div style={{fontWeight:700,color:C.txt,fontSize:13}}>{item.title}</div><div style={{fontSize:11,color:C.muted,marginTop:2}}>{item.sub}</div></div>
+          </button>
+        ))}
+      </div>
+      <Card style={{padding:'16px 18px'}}>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:12}}>
+          <span style={{fontWeight:700,fontSize:14,color:C.txt}}>Bài nộp gần đây</span>
+          {subs.length>5&&<button onClick={()=>onNav('submissions')} style={{background:'none',border:'none',color:C.blue,fontSize:12,cursor:'pointer'}}>Xem tất cả →</button>}
+        </div>
+        {subs.length===0
+          ?<div style={{textAlign:'center',padding:'24px 0',color:C.muted,fontSize:13}}>Chưa có bài nộp nào.</div>
+          :subs.slice(0,5).map((s,i)=>(
+            <div key={s.subId} onClick={()=>onNav('review',s)} style={{padding:'11px 0',borderTop:i>0?`1px solid ${C.border}`:'none',display:'flex',alignItems:'center',gap:12,cursor:'pointer'}}
+              onMouseEnter={e=>e.currentTarget.style.background=C.bg} onMouseLeave={e=>e.currentTarget.style.background=''}>
+              <div style={{width:34,height:34,background:C.blueL,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:13,fontWeight:700,color:C.blue,flexShrink:0}}>{s.name[0]}</div>
+              <div style={{flex:1}}><div style={{fontWeight:600,fontSize:13,color:C.txt}}>{s.name}</div><div style={{fontSize:11,color:C.muted}}>T1:{s.t1Code} · T2:{s.t2Code} · {s.date} · {s.t1Words+s.t2Words}T</div></div>
+              <Badge status={s.status}/>
+            </div>
+          ))
+        }
+      </Card>
+    </div>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEACHER SUBMISSIONS
+// ═══════════════════════════════════════════════════════════════════════════
+function TeacherSubmissions({subs,onSelect,onBack}){
+  const [filter,setFilter]=useState('all');
+  const list=filter==='all'?subs:subs.filter(s=>s.status===filter);
+  return <div style={{minHeight:'100vh',background:C.bg}}>
+    <Header title="Bài nộp học sinh" sub={`${subs.length} bài tổng cộng`} onBack={onBack}/>
+    <div style={{maxWidth:900,margin:'0 auto',padding:'20px 18px'}}>
+      <div style={{display:'flex',gap:8,marginBottom:14}}>
+        {[['all',`Tất cả (${subs.length})`],['pending',`Chờ chấm (${subs.filter(s=>s.status==='pending').length})`],['graded',`Đã chấm (${subs.filter(s=>s.status==='graded').length})`]].map(([k,l])=>(
+          <button key={k} onClick={()=>setFilter(k)} style={{padding:'6px 13px',borderRadius:20,border:`1px solid ${filter===k?C.blue:C.border}`,background:filter===k?C.blue:'#fff',color:filter===k?'#fff':C.muted,fontSize:12,fontWeight:filter===k?600:400,cursor:'pointer'}}>{l}</button>
+        ))}
+      </div>
+      <Card style={{padding:0,overflow:'hidden'}}>
+        <div style={{display:'grid',gridTemplateColumns:'minmax(0,2fr) 80px minmax(0,1fr) minmax(0,1fr) 55px 55px minmax(0,1fr)',padding:'8px 16px',background:C.bg,fontSize:11,fontWeight:600,color:C.muted,letterSpacing:0.4}}>
+          <span>HỌC SINH</span><span>NGÀY</span><span>TASK 1</span><span>TASK 2</span><span>T1</span><span>T2</span><span>TRẠNG THÁI</span>
+        </div>
+        {list.length===0&&<div style={{textAlign:'center',padding:'28px 0',color:C.muted,fontSize:13}}>Không có bài nào.</div>}
+        {list.map((s,i)=>(
+          <div key={s.subId} onClick={()=>onSelect(s)} style={{display:'grid',gridTemplateColumns:'minmax(0,2fr) 80px minmax(0,1fr) minmax(0,1fr) 55px 55px minmax(0,1fr)',padding:'12px 16px',borderTop:`1px solid ${C.border}`,cursor:'pointer',alignItems:'center'}}
+            onMouseEnter={e=>e.currentTarget.style.background=C.bg} onMouseLeave={e=>e.currentTarget.style.background=''}>
+            <div style={{display:'flex',alignItems:'center',gap:8,minWidth:0}}>
+              <div style={{width:28,height:28,background:C.blueL,borderRadius:'50%',display:'flex',alignItems:'center',justifyContent:'center',fontSize:11,fontWeight:700,color:C.blue,flexShrink:0}}>{s.name[0]}</div>
+              <div style={{minWidth:0}}><div style={{fontWeight:600,fontSize:13,color:C.txt,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.name}</div><div style={{fontSize:10,color:C.light}}>{s.subId}</div></div>
+            </div>
+            <span style={{fontSize:11,color:C.muted}}>{s.date}</span>
+            <span style={{fontSize:11,color:C.muted,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.t1Code}</span>
+            <span style={{fontSize:11,color:C.muted,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{s.t2Code}</span>
+            <span style={{fontSize:12,fontWeight:600,color:s.t1Words>=150?C.green:C.orange}}>{s.t1Words}</span>
+            <span style={{fontSize:12,fontWeight:600,color:s.t2Words>=250?C.green:C.orange}}>{s.t2Words}</span>
+            <Badge status={s.status}/>
+          </div>
+        ))}
+      </Card>
+    </div>
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TEACHER REVIEW — 4-criteria scoring + Word export + Gmail
+// ═══════════════════════════════════════════════════════════════════════════
+const T1_CRIT=[
+  {k:'ta',label:'Task Achievement',short:'TA'},
+  {k:'cc',label:'Coherence & Cohesion',short:'CC'},
+  {k:'lr',label:'Lexical Resource',short:'LR'},
+  {k:'gr',label:'Grammatical Range & Accuracy',short:'GRA'},
+];
+const T2_CRIT=[
+  {k:'tr',label:'Task Response',short:'TR'},
+  {k:'cc',label:'Coherence & Cohesion',short:'CC'},
+  {k:'lr',label:'Lexical Resource',short:'LR'},
+  {k:'gr',label:'Grammatical Range & Accuracy',short:'GRA'},
+];
+const BANDS=[4,4.5,5,5.5,6,6.5,7,7.5,8,8.5,9];
+
+function calcBand(obj){
+  const vals=Object.values(obj).filter(v=>v!=='').map(Number);
+  if(!vals.length)return null;
+  const avg=vals.reduce((a,b)=>a+b,0)/vals.length;
+  return Math.round(avg*2)/2;
+}
+
+function ScorePanel({crits,scores,onChange,overall}){
+  return <div>
+    {crits.map(c=>(
+      <div key={c.k} style={{marginBottom:10,display:'grid',gridTemplateColumns:'1fr auto',gap:8,alignItems:'center'}}>
+        <div>
+          <div style={{fontSize:11,fontWeight:700,color:C.navy}}>{c.short}</div>
+          <div style={{fontSize:10,color:C.muted}}>{c.label}</div>
+        </div>
+        <select value={scores[c.k]||''} onChange={e=>onChange(c.k,e.target.value)}
+          style={{padding:'6px 8px',border:`1px solid ${C.border}`,borderRadius:6,fontSize:12,fontWeight:600,color:C.txt,outline:'none',background:'#fff',width:90}}>
+          <option value="">—</option>
+          {BANDS.map(v=><option key={v} value={v}>{v}</option>)}
+        </select>
+      </div>
+    ))}
+    <div style={{borderTop:`2px solid ${C.border}`,marginTop:10,paddingTop:10,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+      <span style={{fontSize:12,fontWeight:700,color:C.txt}}>Overall Band</span>
+      <span style={{fontSize:22,fontWeight:900,color:overall?C.blue:C.light}}>{overall??'—'}</span>
+    </div>
+  </div>;
+}
+
+function TeacherReview({sub,t1Image,onSave,onBack}){
+  const [vt,setVt]=useState(1);
+  const [sc1,setSc1]=useState({ta:'',cc:'',lr:'',gr:''});
+  const [sc2,setSc2]=useState({tr:'',cc:'',lr:'',gr:''});
+  const [fb,setFb]=useState(sub.feedback||'');
+  const [saved,setSaved]=useState(false);
+
+  // pre-fill if already graded
+  useEffect(()=>{
+    if(sub.t1Score) setSc1(prev=>({...prev,ta:String(sub.t1Score)}));
+    if(sub.t2Score) setSc2(prev=>({...prev,tr:String(sub.t2Score)}));
+    if(sub.t1Criteria) setSc1(sub.t1Criteria);
+    if(sub.t2Criteria) setSc2(sub.t2Criteria);
+  },[]);
+
+  const ov1=calcBand(sc1), ov2=calcBand(sc2);
+
+  const save=()=>{
+    onSave({...sub,t1Score:ov1,t2Score:ov2,t1Criteria:sc1,t2Criteria:sc2,feedback:fb,status:'graded'});
+    setSaved(true);setTimeout(()=>setSaved(false),2500);
+  };
+
+  const buildCritTable=(label,crits,scores,overall)=>{
+    const rows=crits.map(c=>`
+      <tr>
+        <td style="padding:6pt 10pt;font-size:11pt;"><b>${c.short}</b><br><span style="color:#666;font-size:9pt">${c.label}</span></td>
+        <td style="padding:6pt 10pt;text-align:center;font-size:14pt;font-weight:bold;color:#1E4DB7">${scores[c.k]||'—'}</td>
+      </tr>`).join('');
+    return `
+      <h3 style="color:#1E4DB7;font-size:13pt;margin-top:18pt;margin-bottom:6pt">${label}</h3>
+      <table width="100%" style="border-collapse:collapse;border:1pt solid #ddd;margin-bottom:6pt">
+        <thead><tr style="background:#EBF2FF"><th style="padding:7pt 10pt;text-align:left;font-size:11pt">Tiêu chí</th><th style="padding:7pt 10pt;font-size:11pt;width:80pt">Band</th></tr></thead>
+        <tbody>${rows}</tbody>
+        <tfoot><tr style="background:#F0F4FF"><td style="padding:8pt 10pt;font-size:12pt;font-weight:bold">Overall ${label.split(' ').pop()}</td><td style="padding:8pt 10pt;text-align:center;font-size:18pt;font-weight:bold;color:#1E4DB7">${overall??'—'}</td></tr></tfoot>
+      </table>`;
+  };
+
+  const exportWord=()=>{
+    const html=`<!DOCTYPE html><html><head><meta charset="UTF-8">
+<style>body{font-family:Arial,sans-serif;margin:2.5cm;line-height:1.85;color:#111}
+h1{color:#002B5C;font-size:18pt;border-bottom:2pt solid #002B5C;padding-bottom:6pt;margin-bottom:14pt}
+h2{color:#374151;font-size:13pt;margin-top:20pt;margin-bottom:6pt}
+.meta{background:#f5f7fa;padding:10pt;border:1pt solid #ddd;margin-bottom:14pt;font-size:11pt}
+.meta td{padding:3pt 10pt}
+.essay{background:#fafbfd;border:1pt solid #ddd;padding:12pt;font-size:11pt;line-height:1.95;margin:8pt 0 16pt}
+.feedback{background:#E8F5EE;border-left:4pt solid #1A7F4B;padding:10pt;margin-top:16pt}
+.footer{margin-top:24pt;font-size:9pt;color:#999}
+</style></head><body>
+<h1>📝 IELTS Writing Feedback</h1>
+<div class="meta"><table>
+<tr><td><b>Học sinh:</b></td><td>${sub.name}</td><td><b>Email:</b></td><td>${sub.email}</td></tr>
+<tr><td><b>Mã bài:</b></td><td>${sub.subId}</td><td><b>Ngày thi:</b></td><td>${sub.date}</td></tr>
+<tr><td><b>Task 1:</b></td><td>${sub.t1Code} · ${sub.t1Words} từ</td><td><b>Task 2:</b></td><td>${sub.t2Code} · ${sub.t2Words} từ</td></tr>
+</table></div>
+${buildCritTable('Task 1',T1_CRIT,sc1,ov1)}
+<h2>Bài làm Task 1</h2>
+<div class="essay">${sub.t1Answer.replace(/\n/g,'<br>')}</div>
+${buildCritTable('Task 2',T2_CRIT,sc2,ov2)}
+<h2>Bài làm Task 2</h2>
+<div class="essay">${sub.t2Answer.replace(/\n/g,'<br>')}</div>
+${fb?`<div class="feedback"><b>Nhận xét tổng quát:</b><br><br>${fb.replace(/\n/g,'<br>')}</div>`:''}
+<p class="footer">Xuất từ IELTS Writer Platform · ${new Date().toLocaleDateString('vi-VN')}</p>
+</body></html>`;
+    const blob=new Blob([html],{type:'application/msword'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=`IELTS_${sub.name.replace(/\s+/g,'_')}_${sub.subId}.doc`;
+    a.click();URL.revokeObjectURL(url);
+  };
+
+  const openGmail=()=>{
+    const body=`Xin chào ${sub.name},\n\nBài IELTS Writing của bạn (Mã: ${sub.subId}) đã được chấm.\n\nTask 1 (${sub.t1Code}): Band ${ov1??'—'}\n  TA: ${sc1.ta||'—'} · CC: ${sc1.cc||'—'} · LR: ${sc1.lr||'—'} · GRA: ${sc1.gr||'—'}\n\nTask 2 (${sub.t2Code}): Band ${ov2??'—'}\n  TR: ${sc2.tr||'—'} · CC: ${sc2.cc||'—'} · LR: ${sc2.lr||'—'} · GRA: ${sc2.gr||'—'}\n\nNhận xét:\n${fb||'(Xem file đính kèm)'}\n\nTrân trọng.`;
+    window.open(`https://mail.google.com/mail/?view=cm&to=${encodeURIComponent(sub.email)}&su=${encodeURIComponent(`Kết quả IELTS Writing - ${sub.name}`)}&body=${encodeURIComponent(body)}`,'_blank');
+  };
+
+  return <div style={{minHeight:'100vh',background:C.bg}}>
+    <Header title={`Chấm bài: ${sub.name}`} sub={`${sub.t1Code} · ${sub.t2Code} · ${sub.date} · ${sub.subId}`} onBack={onBack}/>
+    <div style={{maxWidth:1020,margin:'0 auto',padding:'20px 18px',display:'grid',gridTemplateColumns:'minmax(0,1fr) 300px',gap:16}}>
+
+      {/* LEFT: Essay */}
+      <div>
+        <div style={{background:'#fff',borderRadius:12,border:`1px solid ${C.border}`,overflow:'hidden'}}>
+          <div style={{display:'flex',borderBottom:`1px solid ${C.border}`}}>
+            {[1,2].map(t=>(
+              <button key={t} onClick={()=>setVt(t)} style={{padding:'10px 17px',fontWeight:vt===t?700:400,color:vt===t?C.blue:C.muted,borderBottom:vt===t?`2px solid ${C.blue}`:'2px solid transparent',background:'none',border:'none',cursor:'pointer',fontSize:12,marginBottom:-1}}>
+                Task {t} · {t===1?`${sub.t1Words} từ · ${sub.t1Code}`:`${sub.t2Words} từ · ${sub.t2Code}`}
+              </button>
+            ))}
+          </div>
+          <div style={{padding:22,fontSize:13.5,color:C.txt,lineHeight:1.95,minHeight:300,whiteSpace:'pre-wrap'}}>
+            {vt===1?sub.t1Answer:sub.t2Answer}
+          </div>
+        </div>
+        {vt===1&&t1Image&&(
+          <div style={{marginTop:12,background:'#fff',borderRadius:10,border:`1px solid ${C.border}`,padding:14}}>
+            <div style={{fontSize:11,color:C.muted,fontWeight:600,marginBottom:8}}>BIỂU ĐỒ TASK 1</div>
+            <img src={t1Image} alt="chart" style={{width:'100%',borderRadius:6,objectFit:'contain',maxHeight:220}}/>
+          </div>
+        )}
+      </div>
+
+      {/* RIGHT: Scoring + actions */}
+      <div style={{display:'flex',flexDirection:'column',gap:12}}>
+
+        {/* Student info */}
+        <div style={{background:C.blueL,border:'1px solid #B5D4F4',borderRadius:10,padding:'11px 14px',display:'flex',alignItems:'center',gap:10}}>
+          <div style={{fontSize:20}}>👤</div>
+          <div><div style={{fontSize:12,color:'#0C447C',fontWeight:700}}>{sub.name}</div><div style={{fontSize:11,color:'#185FA5'}}>{sub.email}</div></div>
+        </div>
+
+        {/* Task 1 criteria */}
+        <Card style={{padding:'16px 18px'}}>
+          <div style={{fontWeight:700,fontSize:13,color:C.txt,marginBottom:12,display:'flex',alignItems:'center',gap:6}}>
+            <span style={{width:20,height:20,background:C.blue,color:'#fff',borderRadius:'50%',display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:800}}>1</span>
+            Task 1 — {sub.t1Code}
+          </div>
+          <ScorePanel crits={T1_CRIT} scores={sc1} onChange={(k,v)=>setSc1(p=>({...p,[k]:v}))} overall={ov1}/>
+        </Card>
+
+        {/* Task 2 criteria */}
+        <Card style={{padding:'16px 18px'}}>
+          <div style={{fontWeight:700,fontSize:13,color:C.txt,marginBottom:12,display:'flex',alignItems:'center',gap:6}}>
+            <span style={{width:20,height:20,background:C.purp,color:'#fff',borderRadius:'50%',display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:10,fontWeight:800}}>2</span>
+            Task 2 — {sub.t2Code}
+          </div>
+          <ScorePanel crits={T2_CRIT} scores={sc2} onChange={(k,v)=>setSc2(p=>({...p,[k]:v}))} overall={ov2}/>
+        </Card>
+
+        {/* Feedback + Save */}
+        <Card style={{padding:'16px 18px'}}>
+          <div style={{fontWeight:700,fontSize:13,color:C.txt,marginBottom:8}}>Nhận xét tổng quát</div>
+          <textarea value={fb} onChange={e=>setFb(e.target.value)} placeholder="Nhận xét tổng quát, điểm mạnh, điểm cần cải thiện..."
+            style={{width:'100%',height:80,border:`1px solid ${C.border}`,borderRadius:7,padding:'9px 10px',fontSize:12,color:C.txt,resize:'none',outline:'none',fontFamily:'inherit',lineHeight:1.6,boxSizing:'border-box'}}/>
+          <Btn onClick={save} v="green" style={{width:'100%',padding:'10px 0',marginTop:8}}>
+            {saved?'✓ Đã lưu!':'Lưu điểm'}
+          </Btn>
+        </Card>
+
+        {/* Export + Gmail */}
+        <Card style={{padding:'16px 18px'}}>
+          <div style={{fontWeight:700,fontSize:13,color:C.txt,marginBottom:10}}>Xuất & Gửi kết quả</div>
+          <div style={{display:'flex',flexDirection:'column',gap:8}}>
+            <button onClick={exportWord}
+              style={{width:'100%',padding:'10px 0',background:C.navy,color:'#fff',border:'none',borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',gap:7}}>
+              📄 Xuất file Word (.doc)
+            </button>
+            <button onClick={openGmail}
+              style={{width:'100%',padding:'10px 0',background:'#fff',color:'#D44638',border:'2px solid #D44638',borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',gap:7}}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z" stroke="#D44638" strokeWidth="2"/><path d="M22 6l-10 7L2 6" stroke="#D44638" strokeWidth="2"/></svg>
+              Mở Gmail gửi kết quả
+            </button>
+          </div>
+          <div style={{fontSize:10,color:C.light,textAlign:'center',marginTop:8,lineHeight:1.5}}>
+            Xuất Word → đính kèm Gmail → học sinh nhận đầy đủ bài chữa
+          </div>
+        </Card>
+      </div>
+    </div>
+  </div>;
+}
+// ═══════════════════════════════════════════════════════════════════════════
+// TEACHER UPLOAD — manual, 7 task types, image + preview
+// ═══════════════════════════════════════════════════════════════════════════
+function TeacherUpload({t1s,t2s,onSaveT1,onSaveT2,onDeleteT1,onDeleteT2,onBack}){
+  const [tab,setTab]=useState('t1');
+  // T1 state
+  const [t1Code,setT1Code]=useState('');const [t1Type,setT1Type]=useState('Bar Chart');
+  const [t1Prompt,setT1Prompt]=useState('');const [t1Img,setT1Img]=useState(null);
+  const [t1ImgName,setT1ImgName]=useState('');const [t1Preview,setT1Preview]=useState(false);
+  const [t1Saved,setT1Saved]=useState(false);const [t1Err,setT1Err]=useState('');
+  // T2 state
+  const [t2Code,setT2Code]=useState('');const [t2Prompt,setT2Prompt]=useState('');
+  const [t2Preview,setT2Preview]=useState(false);const [t2Saved,setT2Saved]=useState(false);
+  const [t2Err,setT2Err]=useState('');
+  // Preview & delete state
+  const [previewQ,setPreviewQ]=useState(null); // {task:'t1'|'t2', q:{...}}
+  const [deleteConfirm,setDeleteConfirm]=useState(null); // {task:'t1'|'t2', q:{...}}
+  const fileRef=useRef();
+
+  const handleImg=e=>{
+    const file=e.target.files[0];if(!file)return;
+    if(file.size>8*1024*1024){setT1Err('Ảnh quá lớn (tối đa 8MB).');return;}
+    const reader=new FileReader();
+    reader.onload=ev=>{setT1Img(ev.target.result);setT1ImgName(file.name);setT1Err('');};
+    reader.readAsDataURL(file);
+  };
+
+  const saveT1=()=>{
+    if(!t1Code.trim()){setT1Err('Vui lòng nhập mã đề.');return;}
+    if(!t1Prompt.trim()){setT1Err('Vui lòng nhập đề bài Task 1.');return;}
+    setT1Err('');
+    const id=`t1-${uid()}`;
+    const imageKey=t1Img?`ielts:img:${id}`:null;
+    if(t1Img&&imageKey)S.set(imageKey,t1Img);
+    onSaveT1({id,code:t1Code.trim(),type:t1Type,prompt:t1Prompt.trim(),hasImage:!!t1Img,imageKey});
+    setT1Code('');setT1Prompt('');setT1Img(null);setT1ImgName('');setT1Preview(false);
+    setT1Saved(true);setTimeout(()=>setT1Saved(false),2500);
+  };
+  const saveT2=()=>{
+    if(!t2Code.trim()){setT2Err('Vui lòng nhập mã đề.');return;}
+    if(!t2Prompt.trim()){setT2Err('Vui lòng nhập đề essay.');return;}
+    setT2Err('');
+    onSaveT2({id:`t2-${uid()}`,code:t2Code.trim(),prompt:t2Prompt.trim()});
+    setT2Code('');setT2Prompt('');setT2Preview(false);
+    setT2Saved(true);setTimeout(()=>setT2Saved(false),2500);
+  };
+
+  const tabBtn=(key,label)=><button onClick={()=>setTab(key)} style={{padding:'10px 20px',fontWeight:tab===key?700:400,color:tab===key?C.blue:C.muted,borderBottom:tab===key?`2px solid ${C.blue}`:'2px solid transparent',background:'none',border:'none',cursor:'pointer',fontSize:13,marginBottom:-1}}>{label}</button>;
+  const t1PH=`You should spend about 20 minutes on this task.\n\nThe ${t1Type.toLowerCase()} below shows [mô tả chủ đề, danh mục, thời gian, đơn vị...].\n\nSummarise the information by selecting and reporting the main features, and make comparisons where relevant.\n\nWrite at least 150 words.`;
+
+  return <div style={{minHeight:'100vh',background:C.bg}}>
+    <Header title="Ngân hàng đề thi" onBack={onBack}/>
+    <div style={{maxWidth:780,margin:'0 auto',padding:'22px 18px'}}>
+      <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:20}}>
+        {[['Task 1',t1s.length,C.blue,`${TASK1_TYPES.length} loại: Bar, Line, Pie, Table, Mixed, Map, Process`],['Task 2',t2s.length,C.purp,`${t1s.length}×${t2s.length}=${t1s.length*t2s.length} tổ hợp đề`]].map(([l,v,c,sub])=>(
+          <div key={l} style={{background:'#fff',border:`1px solid ${C.border}`,borderRadius:10,padding:'13px 16px',display:'flex',alignItems:'center',gap:12}}>
+            <div style={{fontSize:24,fontWeight:800,color:c,minWidth:36}}>{v}</div>
+            <div><div style={{fontWeight:600,fontSize:13,color:C.txt}}>{l} trong ngân hàng</div><div style={{fontSize:11,color:C.muted}}>{sub}</div></div>
+          </div>
+        ))}
+      </div>
+      <div style={{background:'#fff',borderRadius:12,border:`1px solid ${C.border}`,overflow:'hidden'}}>
+        <div style={{display:'flex',borderBottom:`1px solid ${C.border}`,padding:'0 18px'}}>
+          {tabBtn('t1','📊 Task 1 — Biểu đồ')}
+          {tabBtn('t2','📝 Task 2 — Essay')}
+        </div>
+        <div style={{padding:22}}>
+
+          {tab==='t1'&&<div>
+            {t1s.length>0&&<div style={{marginBottom:20}}>
+              <div style={{fontSize:11,fontWeight:700,color:C.muted,letterSpacing:1,textTransform:'uppercase',marginBottom:8}}>Đã có trong ngân hàng ({t1s.length} đề) — bấm để xem</div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                {t1s.map(q=>(
+                  <div key={q.id} style={{display:'inline-flex',alignItems:'center',gap:0,background:C.blueL,border:'1px solid #B5D4F4',borderRadius:6,overflow:'hidden'}}>
+                    <span onClick={()=>setPreviewQ({task:'t1',q})}
+                      style={{fontSize:11,color:C.blue,padding:'4px 9px',fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',gap:4}}
+                      title="Xem preview đề">
+                      {TYPE_ICON[q.type]||'📊'} {q.code} · {q.type}{q.hasImage?' 🖼':''}
+                    </span>
+                    <button onClick={()=>setDeleteConfirm({task:'t1',q})}
+                      style={{background:'rgba(192,57,43,0.08)',border:'none',borderLeft:'1px solid #B5D4F4',padding:'4px 7px',cursor:'pointer',color:C.red,fontSize:13,lineHeight:1,display:'flex',alignItems:'center'}}
+                      title="Xóa đề này">×</button>
+                  </div>
+                ))}
+              </div>
+            </div>}
+            <div style={{fontSize:11,fontWeight:700,color:C.txt,marginBottom:16,paddingBottom:10,borderBottom:`1px solid ${C.border}`,letterSpacing:0.5,textTransform:'uppercase'}}>Thêm Task 1 mới</div>
+            <div style={{display:'grid',gridTemplateColumns:'1fr 1fr',gap:12,marginBottom:14}}>
+              <div>
+                <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>Mã đề</label>
+                <input value={t1Code} onChange={e=>setT1Code(e.target.value)} placeholder="VD: T1-BAR-004"
+                  style={{width:'100%',padding:'9px 11px',border:`1px solid ${C.border}`,borderRadius:7,fontSize:13,outline:'none',color:C.txt,boxSizing:'border-box'}}/>
+              </div>
+              <div>
+                <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>Loại dạng bài</label>
+                <select value={t1Type} onChange={e=>setT1Type(e.target.value)} style={{width:'100%',padding:'9px 10px',border:`1px solid ${C.border}`,borderRadius:7,fontSize:13,outline:'none',background:'#fff',color:C.txt,boxSizing:'border-box'}}>
+                  {TASK1_TYPES.map(t=><option key={t} value={t}>{TYPE_ICON[t]} {t}</option>)}
+                </select>
+              </div>
+            </div>
+
+            {/* Image upload */}
+            <div style={{marginBottom:14}}>
+              <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>
+                Ảnh biểu đồ / hình minh hoạ <span style={{color:C.light}}>(tuỳ chọn)</span>
+              </label>
+              <div style={{border:`2px dashed ${t1Img?C.green:C.border}`,borderRadius:9,padding:16,textAlign:'center',background:t1Img?C.greenBg:'#FAFCFE',cursor:'pointer',transition:'all 0.15s'}}
+                onClick={()=>fileRef.current.click()}
+                onDragOver={e=>{e.preventDefault();e.currentTarget.style.borderColor=C.blue;}}
+                onDragLeave={e=>e.currentTarget.style.borderColor=t1Img?C.green:C.border}
+                onDrop={e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f?.type.startsWith('image/')){const r=new FileReader();r.onload=ev=>{setT1Img(ev.target.result);setT1ImgName(f.name);};r.readAsDataURL(f);}}}>
+                {t1Img
+                  ?<div><img src={t1Img} alt="preview" style={{maxHeight:130,maxWidth:'100%',borderRadius:6,objectFit:'contain',marginBottom:6}}/><div style={{fontSize:12,color:C.green,fontWeight:600}}>✓ {t1ImgName}</div><div style={{fontSize:11,color:C.muted,marginTop:2}}>Nhấn hoặc kéo để đổi ảnh</div></div>
+                  :<div><div style={{fontSize:28,marginBottom:6}}>🖼</div><div style={{fontSize:13,color:C.muted}}>Nhấn hoặc kéo thả ảnh vào đây</div><div style={{fontSize:11,color:C.light,marginTop:3}}>PNG, JPG, JPEG · Tối đa 8MB</div></div>}
+              </div>
+              <input ref={fileRef} type="file" accept="image/*" onChange={handleImg} style={{display:'none'}}/>
+            </div>
+
+            {/* Prompt */}
+            <div style={{marginBottom:14}}>
+              <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>Đề bài Task 1</label>
+              <textarea value={t1Prompt} onChange={e=>setT1Prompt(e.target.value)} placeholder={t1PH}
+                style={{width:'100%',height:160,padding:'10px 12px',border:`1px solid ${C.border}`,borderRadius:7,fontSize:13,outline:'none',resize:'vertical',fontFamily:'inherit',lineHeight:1.65,boxSizing:'border-box',color:C.txt}}/>
+            </div>
+
+            {t1Err&&<div style={{fontSize:12,color:C.red,background:C.redBg,padding:'9px 12px',borderRadius:7,marginBottom:12}}>{t1Err}</div>}
+            {t1Saved&&<div style={{fontSize:12,color:C.green,background:C.greenBg,padding:'9px 12px',borderRadius:7,marginBottom:12,fontWeight:600}}>✓ Đã lưu vào ngân hàng Task 1!</div>}
+            <div style={{display:'flex',gap:10}}>
+              <button onClick={()=>setT1Preview(!t1Preview)} disabled={!t1Prompt.trim()&&!t1Img}
+                style={{flex:1,padding:'11px 0',background:t1Preview?C.bg:'#EEF3FF',color:C.blue,border:`1px solid ${C.border}`,borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+                {t1Preview?'Đóng preview':'👁 Xem trước'}
+              </button>
+              <Btn onClick={saveT1} style={{flex:2,padding:'11px 0',fontSize:14}}>Lưu Task 1 →</Btn>
+            </div>
+
+            {t1Preview&&<div style={{marginTop:14,border:`2px solid ${C.blue}`,borderRadius:12,overflow:'hidden'}}>
+              <div style={{background:C.blue,padding:'10px 16px',display:'flex',alignItems:'center',gap:8}}>
+                <span style={{color:'#fff',fontWeight:700,fontSize:13}}>👁 Preview — {TYPE_ICON[t1Type]||'📊'} {t1Type}</span>
+                <span style={{color:'rgba(255,255,255,0.6)',fontSize:11,marginLeft:'auto'}}>{t1Code||'(chưa có mã)'}</span>
+              </div>
+              <div style={{padding:18,background:'#F8FAFF'}}>
+                <div style={{background:C.blueL,borderLeft:`3px solid ${C.blue}`,padding:'9px 13px',marginBottom:12,fontSize:11,color:C.blue,fontWeight:600}}>Task 1 — {t1Type}</div>
+                <div style={{fontSize:13,color:C.txt,lineHeight:1.8,whiteSpace:'pre-line',marginBottom:14}}>{t1Prompt||'(chưa có đề bài)'}</div>
+                <div style={{background:'#fff',borderRadius:8,padding:14,border:`1px solid ${C.border}`}}>
+                  <div style={{fontSize:10,color:C.muted,marginBottom:8,fontWeight:600,letterSpacing:0.5}}>BIỂU ĐỒ / HÌNH ẢNH</div>
+                  {t1Img?<img src={t1Img} alt="chart" style={{width:'100%',maxHeight:250,borderRadius:6,objectFit:'contain'}}/>
+                    :<div style={{textAlign:'center',padding:'16px 0',color:C.muted}}><div style={{fontSize:32}}>{TYPE_ICON[t1Type]||'📊'}</div><div style={{fontSize:12,marginTop:6}}>{t1Type} — chưa upload ảnh</div></div>}
+                </div>
+              </div>
+            </div>}
+          </div>}
+
+          {tab==='t2'&&<div>
+            {t2s.length>0&&<div style={{marginBottom:20}}>
+              <div style={{fontSize:11,fontWeight:700,color:C.muted,letterSpacing:1,textTransform:'uppercase',marginBottom:8}}>Đã có trong ngân hàng ({t2s.length} đề) — bấm để xem</div>
+              <div style={{display:'flex',flexWrap:'wrap',gap:6}}>
+                {t2s.map(q=>(
+                  <div key={q.id} style={{display:'inline-flex',alignItems:'center',gap:0,background:C.purpBg,border:'1px solid #C5B5F0',borderRadius:6,overflow:'hidden'}}>
+                    <span onClick={()=>setPreviewQ({task:'t2',q})}
+                      style={{fontSize:11,color:C.purp,padding:'4px 9px',fontWeight:600,cursor:'pointer'}}
+                      title="Xem preview đề">
+                      📝 {q.code}
+                    </span>
+                    <button onClick={()=>setDeleteConfirm({task:'t2',q})}
+                      style={{background:'rgba(192,57,43,0.08)',border:'none',borderLeft:'1px solid #C5B5F0',padding:'4px 7px',cursor:'pointer',color:C.red,fontSize:13,lineHeight:1,display:'flex',alignItems:'center'}}
+                      title="Xóa đề này">×</button>
+                  </div>
+                ))}
+              </div>
+            </div>}
+            <div style={{fontSize:11,fontWeight:700,color:C.txt,marginBottom:16,paddingBottom:10,borderBottom:`1px solid ${C.border}`,letterSpacing:0.5,textTransform:'uppercase'}}>Thêm Task 2 mới</div>
+            <div style={{marginBottom:14}}>
+              <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>Mã đề</label>
+              <input value={t2Code} onChange={e=>setT2Code(e.target.value)} placeholder="VD: T2-EDU-004"
+                style={{width:'100%',padding:'9px 11px',border:`1px solid ${C.border}`,borderRadius:7,fontSize:13,outline:'none',color:C.txt,boxSizing:'border-box'}}/>
+            </div>
+            <div style={{marginBottom:14}}>
+              <label style={{fontSize:12,color:C.muted,display:'block',marginBottom:5,fontWeight:500}}>Đề essay Task 2</label>
+              <textarea value={t2Prompt} onChange={e=>setT2Prompt(e.target.value)}
+                placeholder={"You should spend about 40 minutes on this task.\n\nWrite about the following topic:\n\n[Nội dung đề. Discuss both views / Agree or disagree / Causes & solutions...]\n\nGive reasons for your answer and include any relevant examples from your own knowledge or experience.\n\nWrite at least 250 words."}
+                style={{width:'100%',height:200,padding:'10px 12px',border:`1px solid ${C.border}`,borderRadius:7,fontSize:13,outline:'none',resize:'vertical',fontFamily:'inherit',lineHeight:1.65,boxSizing:'border-box',color:C.txt}}/>
+            </div>
+            {t2Err&&<div style={{fontSize:12,color:C.red,background:C.redBg,padding:'9px 12px',borderRadius:7,marginBottom:12}}>{t2Err}</div>}
+            {t2Saved&&<div style={{fontSize:12,color:C.green,background:C.greenBg,padding:'9px 12px',borderRadius:7,marginBottom:12,fontWeight:600}}>✓ Đã lưu vào ngân hàng Task 2!</div>}
+            <div style={{display:'flex',gap:10}}>
+              <button onClick={()=>setT2Preview(!t2Preview)} disabled={!t2Prompt.trim()}
+                style={{flex:1,padding:'11px 0',background:t2Preview?C.bg:C.purpBg,color:C.purp,border:`1px solid ${C.border}`,borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+                {t2Preview?'Đóng preview':'👁 Xem trước'}
+              </button>
+              <Btn onClick={saveT2} v="purp" style={{flex:2,padding:'11px 0',fontSize:14}}>Lưu Task 2 →</Btn>
+            </div>
+            {t2Preview&&t2Prompt&&<div style={{marginTop:14,border:`2px solid ${C.purp}`,borderRadius:12,overflow:'hidden'}}>
+              <div style={{background:C.purp,padding:'10px 16px',display:'flex',alignItems:'center',gap:8}}>
+                <span style={{color:'#fff',fontWeight:700,fontSize:13}}>👁 Preview — Essay Task 2</span>
+                <span style={{color:'rgba(255,255,255,0.6)',fontSize:11,marginLeft:'auto'}}>{t2Code||'(chưa có mã)'}</span>
+              </div>
+              <div style={{padding:18,background:'#F8F6FF'}}>
+                <div style={{background:C.purpBg,borderLeft:`3px solid ${C.purp}`,padding:'9px 13px',marginBottom:12,fontSize:11,color:C.purp,fontWeight:600}}>Task 2 — Essay</div>
+                <div style={{fontSize:13,color:C.txt,lineHeight:1.85,whiteSpace:'pre-line'}}>{t2Prompt}</div>
+              </div>
+            </div>}
+          </div>}
+        </div>
+      </div>
+    </div>
+
+    {/* ── PREVIEW MODAL ── */}
+    {previewQ&&(()=>{
+      const isT1=previewQ.task==='t1';
+      const q=previewQ.q;
+      const accent=isT1?C.blue:C.purp;
+      const accentBg=isT1?C.blueL:C.purpBg;
+      const qImg=isT1&&q.imageKey?(S.get(q.imageKey)||null):null;
+      return <div onClick={()=>setPreviewQ(null)} style={{position:'fixed',inset:0,background:'rgba(10,20,50,0.55)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9000,padding:20}}>
+        <div onClick={e=>e.stopPropagation()} style={{background:'#fff',borderRadius:16,width:'100%',maxWidth:640,maxHeight:'88vh',overflow:'hidden',display:'flex',flexDirection:'column',boxShadow:'0 24px 64px rgba(0,0,30,0.25)'}}>
+          {/* Header */}
+          <div style={{background:accent,padding:'14px 20px',display:'flex',alignItems:'center',gap:10,flexShrink:0}}>
+            <span style={{color:'#fff',fontWeight:700,fontSize:14}}>
+              {isT1?`${TYPE_ICON[q.type]||'📊'} Task 1 — ${q.type}`:'📝 Task 2 — Essay'}
+            </span>
+            <span style={{background:'rgba(255,255,255,0.18)',color:'#fff',fontSize:11,padding:'2px 10px',borderRadius:12,fontWeight:600,marginLeft:4}}>{q.code}</span>
+            <button onClick={()=>setPreviewQ(null)} style={{marginLeft:'auto',background:'rgba(255,255,255,0.18)',border:'none',borderRadius:6,color:'#fff',width:28,height:28,cursor:'pointer',fontSize:16,display:'flex',alignItems:'center',justifyContent:'center'}}>×</button>
+          </div>
+          {/* Body */}
+          <div style={{overflowY:'auto',padding:22,flex:1}}>
+            <div style={{background:accentBg,borderLeft:`3px solid ${accent}`,padding:'9px 14px',marginBottom:16,fontSize:11,color:accent,fontWeight:600,borderRadius:'0 6px 6px 0'}}>
+              {isT1?`Task 1 — ${q.type}`:'Task 2 — Essay'}
+            </div>
+            <div style={{fontSize:13.5,color:C.txt,lineHeight:1.85,whiteSpace:'pre-line',marginBottom:isT1?18:0}}>{q.prompt}</div>
+            {isT1&&<div style={{background:'#F4F7FB',borderRadius:10,padding:16,border:`1px solid ${C.border}`}}>
+              <div style={{fontSize:10,color:C.muted,marginBottom:10,fontWeight:700,letterSpacing:0.8,textTransform:'uppercase'}}>Biểu đồ / Hình ảnh</div>
+              {qImg?<img src={qImg} alt="chart" style={{width:'100%',maxHeight:280,borderRadius:6,objectFit:'contain'}}/>
+                :<DefaultChart type={q.type}/>}
+            </div>}
+          </div>
+          {/* Footer */}
+          <div style={{padding:'12px 20px',borderTop:`1px solid ${C.border}`,display:'flex',gap:10,flexShrink:0,background:'#FAFBFE'}}>
+            <button onClick={()=>{setDeleteConfirm(previewQ);setPreviewQ(null);}}
+              style={{padding:'9px 18px',background:C.redBg,color:C.red,border:`1px solid ${C.red}`,borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer',display:'flex',alignItems:'center',gap:6}}>
+              🗑 Xóa đề này
+            </button>
+            <button onClick={()=>setPreviewQ(null)}
+              style={{marginLeft:'auto',padding:'9px 20px',background:C.bg,color:C.muted,border:`1px solid ${C.border}`,borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+              Đóng
+            </button>
+          </div>
+        </div>
+      </div>;
+    })()}
+
+    {/* ── DELETE CONFIRM MODAL ── */}
+    {deleteConfirm&&(()=>{
+      const isT1=deleteConfirm.task==='t1';
+      const q=deleteConfirm.q;
+      const doDelete=()=>{
+        if(isT1)onDeleteT1(q.id);else onDeleteT2(q.id);
+        setDeleteConfirm(null);
+      };
+      return <div onClick={()=>setDeleteConfirm(null)} style={{position:'fixed',inset:0,background:'rgba(10,20,50,0.55)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:9100,padding:20}}>
+        <div onClick={e=>e.stopPropagation()} style={{background:'#fff',borderRadius:14,width:'100%',maxWidth:380,padding:'26px 24px',boxShadow:'0 16px 48px rgba(0,0,30,0.2)'}}>
+          <div style={{fontSize:32,textAlign:'center',marginBottom:10}}>🗑️</div>
+          <div style={{fontSize:16,fontWeight:700,color:C.txt,textAlign:'center',marginBottom:8}}>Xóa đề này?</div>
+          <div style={{background:C.redBg,border:`1px solid ${C.red}`,borderRadius:8,padding:'10px 14px',marginBottom:16,textAlign:'center'}}>
+            <div style={{fontWeight:700,fontSize:13,color:C.red}}>{isT1?`${TYPE_ICON[q.type]||'📊'} ${q.code} — ${q.type}`:`📝 ${q.code}`}</div>
+          </div>
+          <div style={{fontSize:12,color:C.muted,textAlign:'center',marginBottom:20}}>Hành động này không thể hoàn tác. Đề bị xóa sẽ không còn xuất hiện trong bài thi.</div>
+          <div style={{display:'flex',gap:10}}>
+            <button onClick={()=>setDeleteConfirm(null)}
+              style={{flex:1,padding:'11px 0',background:C.bg,color:C.muted,border:`1px solid ${C.border}`,borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+              Hủy
+            </button>
+            <button onClick={doDelete}
+              style={{flex:1,padding:'11px 0',background:C.red,color:'#fff',border:'none',borderRadius:8,fontSize:13,fontWeight:600,cursor:'pointer'}}>
+              Xác nhận xóa
+            </button>
+          </div>
+        </div>
+      </div>;
+    })()}
+  </div>;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// ROOT APP
+// ═══════════════════════════════════════════════════════════════════════════
+function App(){
+  const [screen,setScreen]=useState('login');
+  const [student,setStudent]=useState(null);
+  const [examT1,setExamT1]=useState(null);
+  const [examT2,setExamT2]=useState(null);
+  const [examT1Img,setExamT1Img]=useState(null);
+  const [t1s,setT1s]=useState(()=>S.get('ielts:t1s')||DEF_T1);
+  const [t2s,setT2s]=useState(()=>S.get('ielts:t2s')||DEF_T2);
+  const [subs,setSubs]=useState([]);
+  const [selSub,setSelSub]=useState(null);
+  const [submitted,setSubmitted]=useState(null);
+
+  // Always persist T1s, T2s
+  useEffect(()=>{S.set('ielts:t1s',t1s);},[t1s]);
+  useEffect(()=>{S.set('ielts:t2s',t2s);},[t2s]);
+
+  // Reload subs from localStorage when entering teacher screens (fixes cross-session bug)
+  const reloadSubs=useCallback(()=>setSubs(S.get('ielts:subs')||[]),[]);
+  useEffect(()=>{reloadSubs();},[]);
+  useEffect(()=>{if(['tDash','tSubs','tReview'].includes(screen))reloadSubs();},[screen]);
+
+  const startExam=info=>{
+    setStudent(info);
+    const fresh1=S.get('ielts:t1s')||DEF_T1;
+    const fresh2=S.get('ielts:t2s')||DEF_T2;
+    const t1=fresh1[Math.floor(Math.random()*fresh1.length)];
+    const t2=fresh2[Math.floor(Math.random()*fresh2.length)];
+    setExamT1(t1);setExamT2(t2);
+    setExamT1Img(t1.imageKey?(S.get(t1.imageKey)||null):null);
+    setScreen('welcome');
+  };
+
+  const handleSubmit=(a1,a2)=>{
+    const sub={subId:uid(),name:student.name,email:student.email,
+      t1Id:examT1.id,t1Code:examT1.code,t2Id:examT2.id,t2Code:examT2.code,
+      date:now(),t1Answer:a1,t2Answer:a2,t1Words:cw(a1),t2Words:cw(a2),
+      status:'pending',t1Score:null,t2Score:null,feedback:'',submittedAt:new Date().toISOString()};
+    // Write directly to localStorage immediately (don't rely on useEffect timing)
+    const prev=S.get('ielts:subs')||[];
+    const updated=[sub,...prev];
+    S.set('ielts:subs',updated);
+    setSubs(updated);
+    setSubmitted(sub);
+    if(document.fullscreenElement)document.exitFullscreen?.().catch(()=>{});
+    setScreen('submitted');
+  };
+
+  const saveGrade=updated=>{
+    const list=subs.map(s=>s.subId===updated.subId?updated:s);
+    S.set('ielts:subs',list);setSubs(list);setSelSub(updated);
+  };
+  const saveT1=q=>{const l=[...t1s,q];setT1s(l);S.set('ielts:t1s',l);};
+  const saveT2=q=>{const l=[...t2s,q];setT2s(l);S.set('ielts:t2s',l);};
+  const deleteT1=id=>{
+    if(t1s.length<=1){alert('Phải giữ ít nhất 1 đề Task 1!');return;}
+    const l=t1s.filter(q=>q.id!==id);setT1s(l);S.set('ielts:t1s',l);
+  };
+  const deleteT2=id=>{
+    if(t2s.length<=1){alert('Phải giữ ít nhất 1 đề Task 2!');return;}
+    const l=t2s.filter(q=>q.id!==id);setT2s(l);S.set('ielts:t2s',l);
+  };
+
+  const selT1=selSub&&t1s.find(t=>t.id===selSub.t1Id);
+  const selT1Img=selT1?.imageKey?(S.get(selT1.imageKey)||null):null;
+
+  if(screen==='login')    return <StudentLogin onDone={startExam} onTeacher={()=>setScreen('tLogin')}/>;
+  if(screen==='welcome'&&examT1&&examT2) return <StudentWelcome student={student} t1={examT1} t2={examT2} onStart={()=>setScreen('exam')}/>;
+  if(screen==='exam')     return <StudentExam student={student} t1={examT1} t2={examT2} t1Image={examT1Img} onSubmit={handleSubmit}/>;
+  if(screen==='submitted')return <StudentSubmitted sub={submitted} onBack={()=>setScreen('login')}/>;
+  if(screen==='tLogin')   return <TeacherLogin onDone={()=>setScreen('tDash')} onBack={()=>setScreen('login')}/>;
+  if(screen==='tDash')    return <TeacherDashboard subs={subs} t1s={t1s} t2s={t2s} onNav={(s,sub)=>{if(sub)setSelSub(sub);setScreen(s==='submissions'?'tSubs':s==='review'?'tReview':'tUpload');}} onBack={()=>setScreen('login')}/>;
+  if(screen==='tSubs')    return <TeacherSubmissions subs={subs} onSelect={s=>{setSelSub(s);setScreen('tReview');}} onBack={()=>setScreen('tDash')}/>;
+  if(screen==='tReview')  return <TeacherReview sub={selSub} t1Image={selT1Img} onSave={saveGrade} onBack={()=>setScreen('tSubs')}/>;
+  if(screen==='tUpload')  return <TeacherUpload t1s={t1s} t2s={t2s} onSaveT1={saveT1} onSaveT2={saveT2} onDeleteT1={deleteT1} onDeleteT2={deleteT2} onBack={()=>setScreen('tDash')}/>;
+  return null;
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script>
+</body>
+</html>
